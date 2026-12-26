@@ -1,2 +1,4 @@
 # morse-audio
-Morse code hidden in a drum groove.
+Morse code hidden in a drum groove.  Coming Soon.
+
+![Funk Groove Code Intro](funk_groove_intro.png)
