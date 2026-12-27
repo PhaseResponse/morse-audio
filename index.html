@@ -56,7 +56,7 @@
   <div class="drum">Low tom<small>fill</small><input type="number" id="low_tom" min="0" max="127" value="44"></div>
 </div>
 
-<div class="row"><label for="bpm">Tempo (BPM)</label><input type="number" id="bpm" min="60" max="200" value="120"></div>
+<div class="row"><label for="bpm">Tempo (BPM)</label><input type="number" id="bpm" min="30" max="200" value="120"></div>
 <div class="row"><button id="make">Create MIDI</button><button id="download" disabled>Download MIDI</button><button id="play" disabled><span id="playLabel">▶ Play</span><small>synthesized sounds</small></button></div>
 <div id="status"></div>
 <div id="skipped" class="note"></div>
@@ -94,7 +94,7 @@
     if (!text) return fail("Type a message first.");
     if (bad.length) return fail("Note numbers must be whole numbers from 0 to 127.");
     if (DRUMS.some((d) => d !== "code" && notes[d] === notes.code)) return fail("The code drum needs its own note number.");
-    if (!(bpm >= 60 && bpm <= 200)) return fail("Tempo must be from 60 to 200 BPM.");
+    if (!(bpm >= 30 && bpm <= 200)) return fail("Tempo must be from 30 to 200 BPM.");
 
     const { bytes, events, symbols, skipped, nBars } = makeMorseMidi(text, notes, "code", bpm);
     if (!symbols.length) return fail("No characters with Morse code in the message.");
