@@ -1,3 +1,198 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>morse-audio</title></head>
-<body style="font-family:sans-serif;text-align:center;margin-top:20vh"><h1 style="font-size:4em;color:#5b7a99">Coming Soon</h1></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>morse-audio</title>
+<style>
+  :root { --accent: #5b7a99; --ink: #222; --muted: #666; --line: #ddd; --code: #eef3f8; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+         color: var(--ink); max-width: 460px; margin: 24px auto; padding: 0 16px; line-height: 1.4; }
+  h1 { color: var(--accent); font-weight: 600; margin: 0 0 2px; }
+  label { display: block; font-weight: 600; margin: 14px 0 4px; }
+  #msg { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+  .drums { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .drum { font-size: 0.85em; padding: 4px; border: 1px solid var(--line); border-radius: 6px; white-space: nowrap; overflow: hidden; }
+  .drum small { display: block; color: var(--muted); font-size: 0.85em; }
+  .drum.code { background: var(--code); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  input[type=number] { width: 56px; font: inherit; padding: 4px; border: 1px solid var(--line); border-radius: 4px; }
+  .drum input { width: 100%; box-sizing: border-box; margin-top: 2px; }
+  button { background: var(--accent); color: white; border: 0; border-radius: 6px; font: inherit;
+           padding: 8px 10px; cursor: pointer; white-space: nowrap; }
+  button:hover { opacity: 0.9; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  #symbols { font-family: Menlo, Consolas, monospace; word-break: break-all; color: var(--muted); font-size: 0.85em; }
+  #status { margin-top: 8px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+  .row label { margin: 0; }
+  .count { float: right; font-weight: 400; color: var(--muted); font-size: 0.85em; }
+  p { margin: 6px 0; }
+  .err { color: #b33; }
+  #play { padding: 4px 10px; line-height: 1.15; }
+  #play small { display: block; font-size: 0.6em; opacity: 0.85; }
+  .intro { width: 100%; display: block; margin-top: 10px; border: 1px solid var(--line); border-radius: 6px; }
+  #roll { width: 100%; height: 110px; display: none; margin-top: 10px; }
+  footer { margin-top: 24px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.85em; }
+  @media (max-width: 400px) { button, #play { padding-left: 7px; padding-right: 7px; font-size: 15px; } }
+  .ch { background: var(--code); color: var(--accent); font-family: Menlo, Consolas, monospace; padding: 0 4px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<h1>morse-audio</h1>
+
+<img class="intro" src="funk_groove_intro.png" alt="Drum notation of the first 3 bars">
+
+<label for="msg">Message <span class="note">(to be hidden in the drum groove)</span> <span class="count" id="count"></span></label>
+<input type="text" id="msg" maxlength="64" placeholder="type your message" value="phaseresponse.github.io/morse-audio/">
+
+<label>Drums for MIDI file</label>
+<div class="drums">
+  <div class="drum code"><span id="codeName"></span><small>code</small><input type="number" id="code" min="0" max="127" value="47"></div>
+  <div class="drum">Kick<small>&nbsp;</small><input type="number" id="kick" min="0" max="127" value="36"></div>
+  <div class="drum">Snare<small>count-in</small><input type="number" id="snare" min="0" max="127" value="41"></div>
+  <div class="drum">Mid tom<small>fill</small><input type="number" id="mid_tom" min="0" max="127" value="45"></div>
+  <div class="drum">Low tom<small>fill</small><input type="number" id="low_tom" min="0" max="127" value="44"></div>
+</div>
+
+<div class="row"><label for="bpm">Tempo (BPM)</label><input type="number" id="bpm" min="60" max="200" value="120"></div>
+<div class="row"><button id="make">Create MIDI</button><button id="download" disabled>Download MIDI</button><button id="play" disabled><span id="playLabel">▶ Play</span><small>synthesized sounds</small></button></div>
+<div id="status"></div>
+<div id="skipped" class="note"></div>
+<canvas id="roll"></canvas>
+<p id="symbols"></p>
+
+<footer>© 2026 Sharon Urieli</footer>
+
+<script src="morse.js"></script>
+<script>
+  const CODE_NAME = "Hi tom";                      // the code drum's name on the page
+  document.getElementById("codeName").textContent = CODE_NAME;
+  const DRUMS = ["code", "kick", "snare", "mid_tom", "low_tom"];
+  const status = document.getElementById("status");
+  const msgBox = document.getElementById("msg");
+  const showCount = () => { document.getElementById("count").textContent = `${msgBox.value.length} / ${msgBox.maxLength}`; };
+  msgBox.addEventListener("input", showCount); showCount();
+  const downloadBtn = document.getElementById("download");
+  let midiUrl = null;
+  const playBtn = document.getElementById("play");
+  let song = null, ctx = null, source = null, startTime = 0;
+  const reset = () => { stop(); song = null; drawRoll(); playBtn.disabled = true; downloadBtn.disabled = true; status.textContent = ""; document.getElementById("symbols").textContent = ""; document.getElementById("skipped").textContent = ""; };
+  document.querySelectorAll("input").forEach((el) => el.addEventListener("input", reset));
+
+  document.getElementById("make").addEventListener("click", () => {
+    status.textContent = ""; status.className = "";
+    document.getElementById("symbols").textContent = "";
+    document.getElementById("skipped").textContent = "";
+    const text = document.getElementById("msg").value.trim();
+    const bpm = Number(document.getElementById("bpm").value);
+    const notes = {};
+    for (const d of DRUMS) notes[d] = Number(document.getElementById(d).value);
+
+    const bad = DRUMS.filter((d) => !Number.isInteger(notes[d]) || notes[d] < 0 || notes[d] > 127);
+    if (!text) return fail("Type a message first.");
+    if (bad.length) return fail("Note numbers must be whole numbers from 0 to 127.");
+    if (DRUMS.some((d) => d !== "code" && notes[d] === notes.code)) return fail("The code drum needs its own note number.");
+    if (!(bpm >= 60 && bpm <= 200)) return fail("Tempo must be from 60 to 200 BPM.");
+
+    const { bytes, events, symbols, skipped, nBars } = makeMorseMidi(text, notes, "code", bpm);
+    if (!symbols.length) return fail("No characters with Morse code in the message.");
+    midiUrl = URL.createObjectURL(new Blob([bytes], { type: "audio/midi" }));
+    downloadBtn.disabled = false;
+    stop();
+    song = { events, nBars, bpm, seconds: nBars * 240 / bpm, audio: null };
+    playBtn.disabled = false;
+    drawRoll();
+    status.textContent = `MIDI: ${nBars} bars, ${(nBars * 240 / bpm).toFixed(1)} s.`;
+    showSkipped([...new Set(skipped)]);
+    document.getElementById("symbols").textContent = symbols.join("").replace(/   /g, " / ");
+  });
+
+  function fail(msg) { status.textContent = msg; status.className = "err"; }
+
+  function showSkipped(chars) {
+    // "There is no Morse code for char x" (or "chars x, y"), each character on a gray-blue background
+    const box = document.getElementById("skipped");
+    box.textContent = "";
+    if (!chars.length) return;
+    box.append(`There is no Morse code for ${chars.length > 1 ? "chars" : "char"} `);
+    chars.forEach((c, i) => {
+      if (i) box.append(", ");
+      const span = document.createElement("span");
+      span.className = "ch";
+      span.textContent = c;
+      box.append(span);
+    });
+  }
+
+  // ---- play ----
+  playBtn.addEventListener("click", () => {
+    if (source) return stop();
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    if (!song.audio) song.audio = renderAudio(song.events, song.nBars, song.bpm, ctx.sampleRate);
+    const buf = ctx.createBuffer(1, song.audio.length, ctx.sampleRate);
+    buf.copyToChannel(song.audio, 0);
+    source = ctx.createBufferSource();
+    source.buffer = buf;
+    source.connect(ctx.destination);
+    source.onended = stop;
+    startTime = ctx.currentTime;
+    source.start();
+    document.getElementById("playLabel").textContent = "■ Stop";
+    requestAnimationFrame(tick);
+  });
+
+  function stop() {
+    if (source) { source.onended = null; try { source.stop(); } catch (e) {} source = null; }
+    document.getElementById("playLabel").textContent = "▶ Play";
+    drawRoll();
+  }
+
+  function tick() {
+    if (!source) return;
+    drawRoll(ctx.currentTime - startTime);
+    requestAnimationFrame(tick);
+  }
+
+  // ---- the hits, one row per drum, the code drum highlighted ----
+  const ROWS = [["code", CODE_NAME.toLowerCase()], ["snare", "snare"], ["kick", "kick"], ["mid_tom", "mid tom"], ["low_tom", "low tom"]];
+  function drawRoll(playhead) {
+    const c = document.getElementById("roll"), dpr = window.devicePixelRatio || 1;
+    c.style.display = song ? "block" : "none";               // no empty space before a MIDI is created
+    const w = c.clientWidth, h = c.clientHeight;
+    c.width = w * dpr; c.height = h * dpr;
+    const g = c.getContext("2d");
+    g.scale(dpr, dpr);
+    g.clearRect(0, 0, w, h);
+    if (!song) return;
+    const left = 84, rowH = h / ROWS.length, ticks = song.nBars * 4 * 960;
+    const x = (tick) => left + (w - left - 2) * tick / ticks;
+    g.font = "11px -apple-system, Helvetica, Arial, sans-serif";
+    g.textBaseline = "middle";
+    ROWS.forEach(([drum, name], r) => {
+      const y = r * rowH, code = drum === "code";
+      if (code) { g.fillStyle = "#eef3f8"; g.fillRect(0, y, w, rowH); }
+      g.fillStyle = code ? "#5b7a99" : "#888";
+      g.fillText(name, 4, y + rowH / 2);
+      g.fillStyle = code ? "#5b7a99" : "#aaa";
+      for (const [tick, , vel, , d] of song.events)
+        if (d === drum) { const bh = (rowH - 6) * vel / 100; g.fillRect(x(tick), y + (rowH - bh) / 2, 1.5, bh); }
+    });
+    g.strokeStyle = "#ddd";
+    for (let b = 0; b <= song.nBars; b++) { g.beginPath(); g.moveTo(x(b * 3840), 0); g.lineTo(x(b * 3840), h); g.stroke(); }
+    if (playhead !== undefined) {
+      g.strokeStyle = "#b33"; g.lineWidth = 1.5;
+      const px = x(playhead / song.seconds * ticks);
+      g.beginPath(); g.moveTo(px, 0); g.lineTo(px, h); g.stroke();
+    }
+  }
+
+  downloadBtn.addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.href = midiUrl;
+    a.download = "morse_groove.mid";
+    a.click();
+  });
+</script>
+</body>
+</html>
