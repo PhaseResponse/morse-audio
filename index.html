@@ -63,7 +63,7 @@
 <canvas id="roll"></canvas>
 <p id="symbols"></p>
 
-<footer>© 2026 Your Name</footer>
+<footer>© 2026 Sharon Urieli</footer>
 
 <script src="morse.js"></script>
 <script>
@@ -131,6 +131,7 @@
   playBtn.addEventListener("click", () => {
     if (source) return pause();
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state !== "running") ctx.resume();             // iPhone Safari can put the audio to sleep: wake it
     if (!song.audio) song.audio = renderAudio(song.events, song.nBars, song.bpm, ctx.sampleRate);
     const buf = ctx.createBuffer(1, song.audio.length, ctx.sampleRate);
     buf.copyToChannel(song.audio, 0);
