@@ -31,6 +31,7 @@
   .err { color: #b33; }
   #play { padding: 4px 10px; line-height: 1.15; }
   #play small { display: block; font-size: 0.6em; opacity: 0.85; }
+  .pz { display: inline-block; width: 4px; height: 0.75em; border-left: 2px solid; border-right: 2px solid; margin-right: 6px; }
   .intro { width: 100%; display: block; margin-top: 10px; border: 1px solid var(--line); border-radius: 6px; }
   #roll { width: 100%; height: 110px; display: none; margin-top: 10px; }
   footer { margin-top: 24px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.85em; }
@@ -62,7 +63,7 @@
 <canvas id="roll"></canvas>
 <p id="symbols"></p>
 
-<footer>© 2026 Sharon Urieli</footer>
+<footer>© 2026 Your Name</footer>
 
 <script src="morse.js"></script>
 <script>
@@ -125,9 +126,10 @@
     });
   }
 
-  // ---- play ----
+  // ---- play / pause (pause keeps the place; the end goes back to the start) ----
+  let offset = 0;                                        // seconds already played
   playBtn.addEventListener("click", () => {
-    if (source) return stop();
+    if (source) return pause();
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
     if (!song.audio) song.audio = renderAudio(song.events, song.nBars, song.bpm, ctx.sampleRate);
     const buf = ctx.createBuffer(1, song.audio.length, ctx.sampleRate);
@@ -135,18 +137,31 @@
     source = ctx.createBufferSource();
     source.buffer = buf;
     source.connect(ctx.destination);
-    source.onended = stop;
-    startTime = ctx.currentTime;
-    source.start();
-    document.getElementById("playLabel").textContent = "■ Stop";
+    source.onended = () => { source = null; offset = 0; showPlay(); drawRoll(); };
+    startTime = ctx.currentTime - offset;
+    source.start(0, offset);
+    document.getElementById("playLabel").innerHTML = '<span class="pz"></span>Pause';
     requestAnimationFrame(tick);
   });
 
-  function stop() {
+  function pause() {
+    offset = ctx.currentTime - startTime;
+    halt();
+    drawRoll(offset);
+  }
+
+  function halt() {
     if (source) { source.onended = null; try { source.stop(); } catch (e) {} source = null; }
-    document.getElementById("playLabel").textContent = "▶ Play";
+    showPlay();
+  }
+
+  function stop() {                                      // a new or changed message: start over
+    halt();
+    offset = 0;
     drawRoll();
   }
+
+  function showPlay() { document.getElementById("playLabel").textContent = "▶ Play"; }
 
   function tick() {
     if (!source) return;
@@ -196,3 +211,4 @@
 </script>
 </body>
 </html>
+
